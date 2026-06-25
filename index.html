@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>群馬県 毎月勤労統計ダッシュボード</title>
+  <meta name="description" content="群馬県毎月勤労統計調査（月次）のオープンデータを可視化したダッシュボード">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="data/maikin.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:           #f0f4ff;
+      --card:         #ffffff;
+      --border:       #c8d4f0;
+      --text:         #0f1a40;
+      --text-muted:   #5a6a9a;
+      --accent:       #1e40af;
+      --accent-light: #dbeafe;
+      --red:          #dc2626;
+      --blue:         #2563eb;
+      --green:        #16a34a;
+      --orange:       #ea580c;
+      --purple:       #7c3aed;
+      --male:         #2563eb;
+      --female:       #db2777;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'Hiragino Sans', 'Meiryo', sans-serif; font-size: 14px; }
+
+    /* Header */
+    .header {
+      background: var(--accent); color: #fff;
+      padding: 14px 24px; display: flex; align-items: center; gap: 12px;
+      position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,.2);
+    }
+    .header h1 { font-size: 17px; font-weight: 700; }
+    .header .sub { font-size: 11px; opacity: .8; margin-top: 2px; }
+    .header-right { margin-left: auto; font-size: 11px; opacity: .75; text-align: right; }
+
+    /* Month nav */
+    .month-nav {
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 10px 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .month-nav label { font-size: 12px; color: var(--text-muted); }
+    #month-select {
+      padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; background: var(--card); color: var(--text);
+    }
+    .nav-btn {
+      padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg); font-size: 12px; cursor: pointer; color: var(--text);
+    }
+    .nav-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .latest-badge {
+      font-size: 11px; background: var(--accent-light); color: var(--accent);
+      padding: 3px 8px; border-radius: 10px; font-weight: 700;
+    }
+
+    /* Main */
+    .main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+
+    /* KPI cards */
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    @media (max-width: 860px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px 18px; border-top: 3px solid var(--accent);
+    }
+    .kpi-card .lbl { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; }
+    .kpi-card .val { font-size: 22px; font-weight: 800; letter-spacing: -.5px; }
+    .kpi-card .sub-val { font-size: 12px; margin-top: 4px; }
+    .pos { color: var(--green); } .neg { color: var(--red); }
+
+    /* Chart cards */
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .charts-grid.full { grid-template-columns: 1fr; }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .chart-card h2 { font-size: 13px; font-weight: 700; margin-bottom: 14px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; }
+    .chart-wrap { position: relative; }
+    .chart-wrap.tall { height: 320px; }
+    .chart-wrap.medium { height: 260px; }
+    .chart-wrap.short { height: 200px; }
+    .chart-wrap canvas { width: 100% !important; height: 100% !important; }
+
+    /* Industry table */
+    .ind-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .ind-table th { background: var(--bg); color: var(--text-muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+    .ind-table th:first-child { text-align: left; }
+    .ind-table td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+    .ind-table td:first-child { text-align: left; font-weight: 500; }
+    .ind-table tr:last-child td { border-bottom: none; }
+    .ind-table tr:hover td { background: var(--accent-light); }
+    .bar-bg { background: #eef2ff; border-radius: 3px; height: 8px; overflow: hidden; display: inline-block; width: 80px; vertical-align: middle; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+    .bar-fill.female { background: var(--female); }
+
+    /* Gender gap */
+    .gap-indicator { font-size: 13px; font-weight: 700; }
+    .section-title { font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; margin: 24px 0 12px; border-left: 3px solid var(--accent); padding-left: 10px; }
+
+    /* Source */
+    .source { font-size: 11px; color: var(--text-muted); margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .source a { color: var(--accent); text-decoration: none; }
+
+    /* Trend toggle */
+    .trend-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    #trend-label { font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; }
+    .trend-btns { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+    .period-btns { display: flex; gap: 4px; }
+    .trend-btn, .period-btn {
+      padding: 4px 12px; border: 1px solid var(--border); border-radius: 16px;
+      background: var(--bg); font-size: 11px; cursor: pointer; color: var(--text-muted);
+    }
+    .trend-btn:hover, .period-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .trend-btn.active, .period-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header h1">群馬県 毎月勤労統計ダッシュボード</div>
+    <div class="sub">毎月勤労統計調査（5人以上事業所）</div>
+  </div>
+  <div class="header-right" id="header-date"></div>
+</div>
+
+<div class="month-nav">
+  <label>表示月：</label>
+  <button class="nav-btn" id="btn-prev">◀</button>
+  <select id="month-select"></select>
+  <button class="nav-btn" id="btn-next">▶</button>
+  <span class="latest-badge" id="latest-badge"></span>
+</div>
+
+<div class="main">
+
+  <!-- KPI -->
+  <div class="kpi-row" id="kpi-row"></div>
+
+  <!-- 推移グラフ（調査産業計）-->
+  <div class="section-title">推移グラフ（調査産業計）</div>
+  <div class="chart-card">
+    <div class="trend-header">
+      <div class="period-btns">
+        <button class="period-btn" data-period="1">1年</button>
+        <button class="period-btn" data-period="3">3年</button>
+        <button class="period-btn" data-period="5">5年</button>
+        <button class="period-btn active" data-period="all">全期間</button>
+      </div>
+      <span id="trend-label">現金給与総額の推移</span>
+      <div class="trend-btns">
+        <button class="trend-btn active" data-trend="wage">現金給与総額</button>
+        <button class="trend-btn" data-trend="gender">男女別賃金</button>
+        <button class="trend-btn" data-trend="hours">総実労働時間</button>
+        <button class="trend-btn" data-trend="overtime">所定外時間</button>
+      </div>
+    </div>
+    <div class="chart-wrap tall"><canvas id="chart-trend"></canvas></div>
+  </div>
+
+  <!-- 産業別賃金（最新月）-->
+  <div class="section-title" id="title-industry">産業別 現金給与総額（）</div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h2>産業別賃金ランキング</h2>
+      <div class="chart-wrap tall"><canvas id="chart-industry-bar"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>産業別 男女賃金比較</h2>
+      <div class="chart-wrap tall"><canvas id="chart-gender-gap"></canvas></div>
+    </div>
+  </div>
+
+  <!-- 産業別詳細テーブル -->
+  <div class="section-title" id="title-detail">産業別詳細（）</div>
+  <div class="chart-card" style="overflow-x:auto;">
+    <table class="ind-table" id="industry-table"></table>
+  </div>
+
+  <div class="source">
+    出典：<a href="https://toukei.pref.gunma.jp/maikin/" target="_blank">群馬県 毎月勤労統計調査</a>（5人以上事業所）／
+    データ取得日：<span id="generated-date"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  const D = window.MAIKIN_DATA;
+  const months = D.months;
+  const industries = D.industries;
+
+  // ---- 月ラベル ----
+  function fmtMonth(ym) {
+    return ym.slice(0, 4) + '年' + String(parseInt(ym.slice(4))) + '月';
+  }
+  function fmtYearLabel(ym) {
+    return "'" + ym.slice(2, 4) + '/' + ym.slice(4);
+  }
+
+  // ---- セレクタ初期化 ----
+  const sel = document.getElementById('month-select');
+  months.forEach(ym => {
+    const opt = document.createElement('option');
+    opt.value = ym;
+    opt.textContent = fmtMonth(ym);
+    sel.appendChild(opt);
+  });
+  sel.value = D.meta.latest;
+  document.getElementById('latest-badge').textContent = '最新: ' + fmtMonth(D.meta.latest);
+  document.getElementById('header-date').textContent = 'データ最終更新: ' + fmtMonth(D.meta.latest);
+  document.getElementById('generated-date').textContent = D.meta.generated;
+
+  document.getElementById('btn-prev').addEventListener('click', () => {
+    const i = months.indexOf(sel.value);
+    if (i > 0) { sel.value = months[i - 1]; render(sel.value); }
+  });
+  document.getElementById('btn-next').addEventListener('click', () => {
+    const i = months.indexOf(sel.value);
+    if (i < months.length - 1) { sel.value = months[i + 1]; render(sel.value); }
+  });
+  sel.addEventListener('change', () => render(sel.value));
+
+  // ---- ユーティリティ ----
+  function n(v) { return v == null ? null : Number(v); }
+  function fmt(v, unit='円') {
+    if (v == null) return '-';
+    return Number(v).toLocaleString() + unit;
+  }
+  function yoy(ym, ind, field, src) {
+    const idx = months.indexOf(ym);
+    if (idx < 12) return null;
+    const prev = months[idx - 12];
+    const cur  = n(src[ym]?.[ind]?.[field]);
+    const old  = n(src[prev]?.[ind]?.[field]);
+    if (cur == null || old == null || old === 0) return null;
+    return ((cur - old) / old * 100).toFixed(1);
+  }
+  function diffBadge(val, unit='%') {
+    if (val == null) return '';
+    const cls = val >= 0 ? 'pos' : 'neg';
+    const sign = val >= 0 ? '+' : '';
+    return `<span class="${cls}">${sign}${val}${unit}</span>`;
+  }
+
+  // ---- Chart.js インスタンス管理 ----
+  const charts = {};
+  function makeChart(id, config) {
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(document.getElementById(id), config);
+    return charts[id];
+  }
+
+  // 共通オプション
+  const baseOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { font: { size: 11 }, boxWidth: 12 } } },
+    scales: {
+      x: { ticks: { font: { size: 10 } } },
+      y: { ticks: { font: { size: 10 } } }
+    }
+  };
+
+  // ---- 推移チャート ----
+  let activePeriod = 'all';
+  function getFilteredMonths() {
+    if (activePeriod === 'all') return months;
+    return months.slice(-parseInt(activePeriod) * 12);
+  }
+  let activeTrend = 'wage';
+  const trendTitles = {
+    wage: '現金給与総額の推移', gender: '男女別賃金の推移',
+    hours: '総実労働時間の推移', overtime: '所定外（残業）時間の推移'
+  };
+  function renderTrend(type, ym) {
+    const w = D.wages, h = D.hours, all = '調査産業計';
+    const vm = getFilteredMonths();
+    const labels = vm.map(fmtYearLabel);
+    document.getElementById('trend-label').textContent = trendTitles[type];
+    let cfg;
+    if (type === 'wage') {
+      cfg = { type: 'line', data: { labels, datasets: [
+        { label: '現金給与総額', data: vm.map(m => n(w[m]?.[all]?.total)),   borderColor: '#1e40af', backgroundColor: 'rgba(30,64,175,.08)', fill: true, tension: .3, pointRadius: 3 },
+        { label: 'きまって支給', data: vm.map(m => n(w[m]?.[all]?.regular)), borderColor: '#16a34a', tension: .3, pointRadius: 2, borderDash: [4,3] },
+        { label: '特別給与', data: vm.map(m => n(w[m]?.[all]?.special)),  borderColor: '#ea580c', tension: .3, pointRadius: 2, borderDash: [2,3] }
+      ]}, options: { ...baseOpts,
+        plugins: { ...baseOpts.plugins, tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y?.toLocaleString() + '円' } } },
+        scales: { x: { ticks: { font:{size:9}, maxRotation:45, minRotation:45 } }, y: { ticks: { font:{size:10}, callback: v => (v/1000).toFixed(0)+'千' } } }
+      }};
+    } else if (type === 'gender') {
+      cfg = { type: 'line', data: { labels, datasets: [
+        { label: '男性', data: vm.map(m => n(w[m]?.[all]?.male)),   borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.06)', fill: true, tension: .3, pointRadius: 3 },
+        { label: '女性', data: vm.map(m => n(w[m]?.[all]?.female)), borderColor: '#db2777', backgroundColor: 'rgba(219,39,119,.06)', fill: true, tension: .3, pointRadius: 3 }
+      ]}, options: { ...baseOpts,
+        plugins: { ...baseOpts.plugins, tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y?.toLocaleString() + '円' } } },
+        scales: { x: { ticks: { font:{size:9}, maxRotation:45, minRotation:45 } }, y: { ticks: { font:{size:10}, callback: v => (v/1000).toFixed(0)+'千' } } }
+      }};
+    } else if (type === 'hours') {
+      cfg = { type: 'line', data: { labels, datasets: [
+        { label: '総実労働時間', data: vm.map(m => n(h[m]?.[all]?.total)),     borderColor: '#1e40af', tension: .3, pointRadius: 3 },
+        { label: '所定内',   data: vm.map(m => n(h[m]?.[all]?.scheduled)), borderColor: '#16a34a', tension: .3, pointRadius: 2, borderDash: [4,3] }
+      ]}, options: { ...baseOpts,
+        plugins: { ...baseOpts.plugins, tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y + 'h' } } },
+        scales: { x: { ticks: { font:{size:9}, maxRotation:45, minRotation:45 } }, y: { min: 100, ticks: { font:{size:10}, callback: v => v+'h' } } }
+      }};
+    } else {
+      cfg = { type: 'bar', data: { labels, datasets: [
+        { label: '所定外（残業）時間', data: vm.map(m => n(h[m]?.[all]?.overtime)), backgroundColor: vm.map(m => m === ym ? '#ea580c' : '#fed7aa'), borderRadius: 3 }
+      ]}, options: { ...baseOpts,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.parsed.y + 'h' } } },
+        scales: { x: { ticks: { font:{size:9}, maxRotation:45, minRotation:45 } }, y: { ticks: { font:{size:10}, callback: v => v+'h' } } }
+      }};
+    }
+    makeChart('chart-trend', cfg);
+  }
+  document.querySelectorAll('.trend-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTrend = btn.dataset.trend;
+      document.querySelectorAll('.trend-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderTrend(activeTrend, sel.value);
+    });
+  });
+  document.querySelectorAll('.period-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activePeriod = btn.dataset.period;
+      document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderTrend(activeTrend, sel.value);
+    });
+  });
+
+  // ---- メイン描画 ----
+  function render(ym) {
+    const w  = D.wages;
+    const h  = D.hours;
+    const all = '調査産業計';
+    const label = fmtMonth(ym);
+    document.getElementById('title-industry').textContent = `産業別 現金給与総額（${label}）`;
+    document.getElementById('title-detail').textContent   = `産業別詳細（${label}）`;
+
+    // --- KPI ---
+    const totalWage   = n(w[ym]?.[all]?.total);
+    const yoyWage     = yoy(ym, all, 'total', w);
+    const totalHours  = n(h[ym]?.[all]?.total);
+    const otHours     = n(h[ym]?.[all]?.overtime);
+    const maleWage    = n(w[ym]?.[all]?.male);
+    const femaleWage  = n(w[ym]?.[all]?.female);
+    const gapRatio    = (maleWage && femaleWage) ? (femaleWage / maleWage * 100).toFixed(1) : null;
+
+    document.getElementById('kpi-row').innerHTML = `
+      <div class="kpi-card">
+        <div class="lbl">現金給与総額（全産業）</div>
+        <div class="val">${fmt(totalWage)}</div>
+        <div class="sub-val">前年同月比 ${diffBadge(yoyWage)}</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:var(--male)">
+        <div class="lbl">男性 給与</div>
+        <div class="val" style="color:var(--male)">${fmt(maleWage)}</div>
+        <div class="sub-val">${diffBadge(yoy(ym, all, 'male', w))} 前年同月比</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:var(--female)">
+        <div class="lbl">女性 給与</div>
+        <div class="val" style="color:var(--female)">${fmt(femaleWage)}</div>
+        <div class="sub-val">男性比 ${gapRatio != null ? gapRatio + '%' : '-'}</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:var(--orange)">
+        <div class="lbl">総実労働時間 / 所定外</div>
+        <div class="val">${totalHours != null ? totalHours + 'h' : '-'}</div>
+        <div class="sub-val">残業 ${otHours != null ? otHours + 'h' : '-'} / 月</div>
+      </div>
+    `;
+
+    // ---- 推移チャート ----
+    renderTrend(activeTrend, ym);
+
+    // ---- 産業別賃金ランキング（横棒）----
+    const indData = industries
+      .map(ind => ({ ind, val: n(w[ym]?.[ind]?.total) }))
+      .filter(d => d.val != null)
+      .sort((a, b) => a.val - b.val);
+
+    makeChart('chart-industry-bar', {
+      type: 'bar',
+      data: {
+        labels: indData.map(d => d.ind),
+        datasets: [{ label: '現金給与総額（円）', data: indData.map(d => d.val), backgroundColor: indData.map(d => d.ind === all ? '#1e40af' : '#93c5fd'), borderRadius: 4 }]
+      },
+      options: {
+        indexAxis: 'y',
+        ...baseOpts,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.parsed.x?.toLocaleString() + '円' } } },
+        scales: { x: { ticks: { font:{size:10}, callback: v => (v/1000).toFixed(0)+'千' } }, y: { ticks: { font:{size:11} } } }
+      }
+    });
+
+    // ---- 産業別 男女賃金比較（グループ棒）----
+    const indGenderData = industries
+      .filter(ind => n(w[ym]?.[ind]?.male) != null && n(w[ym]?.[ind]?.female) != null)
+      .sort((a, b) => (n(w[ym]?.[b]?.male) || 0) - (n(w[ym]?.[a]?.male) || 0));
+
+    makeChart('chart-gender-gap', {
+      type: 'bar',
+      data: {
+        labels: indGenderData.map(ind => ind),
+        datasets: [
+          { label: '男性', data: indGenderData.map(ind => n(w[ym]?.[ind]?.male)),   backgroundColor: 'rgba(37,99,235,.75)',  borderRadius: 3 },
+          { label: '女性', data: indGenderData.map(ind => n(w[ym]?.[ind]?.female)), backgroundColor: 'rgba(219,39,119,.75)', borderRadius: 3 }
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        ...baseOpts,
+        plugins: { ...baseOpts.plugins, tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.x?.toLocaleString() + '円' } } },
+        scales: { x: { ticks: { font:{size:10}, callback: v => (v/1000).toFixed(0)+'千' } }, y: { ticks: { font:{size:10} } } }
+      }
+    });
+
+    // ---- 産業別詳細テーブル ----
+    const maxWage = Math.max(...industries.map(ind => n(w[ym]?.[ind]?.total) || 0));
+    const rows = industries.map(ind => {
+      const wi = w[ym]?.[ind];
+      const hi = h[ym]?.[ind];
+      if (!wi) return null;
+      const tw = n(wi.total), mw = n(wi.male), fw = n(wi.female);
+      const gap = (mw && fw) ? (fw / mw * 100).toFixed(1) + '%' : '-';
+      const ot  = n(hi?.overtime);
+      const yoyV = yoy(ym, ind, 'total', w);
+      const barW = tw ? Math.round(tw / maxWage * 100) : 0;
+      const highlight = ind === all ? 'style="font-weight:700;background:#f0f4ff"' : '';
+      return `<tr ${highlight}>
+        <td>${ind}</td>
+        <td><span class="bar-bg"><span class="bar-fill" style="width:${barW}%"></span></span></td>
+        <td>${tw != null ? tw.toLocaleString() : '-'}</td>
+        <td style="color:var(--male)">${mw != null ? mw.toLocaleString() : '-'}</td>
+        <td style="color:var(--female)">${fw != null ? fw.toLocaleString() : '-'}</td>
+        <td>${gap}</td>
+        <td>${ot != null ? ot + 'h' : '-'}</td>
+        <td>${diffBadge(yoyV)}</td>
+      </tr>`;
+    }).filter(Boolean).join('');
+
+    document.getElementById('industry-table').innerHTML = `
+      <thead><tr>
+        <th>産業</th><th></th>
+        <th>現金給与総額</th><th>男性</th><th>女性</th>
+        <th>男女比(女/男)</th><th>残業時間</th><th>前年比</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    `;
+  }
+
+  render(D.meta.latest);
+})();
+</script>
+</body>
+</html>
