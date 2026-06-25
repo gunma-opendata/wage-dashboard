@@ -9,36 +9,20 @@ if (-not (Test-Path $outDir)) {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 }
 
-# CSVが提供されている月リスト (令和6年4月〜令和8年3月)
-$schedule = @(
-    # 2024 (令和6年) 4月〜12月  ※通常=suf"_"、訂正版=suf"teisei_"
-    @{ ym="202404"; year="2024"; suf="_" },
-    @{ ym="202405"; year="2024"; suf="_" },
-    @{ ym="202406"; year="2024"; suf="teisei_" },  # 訂正版
-    @{ ym="202407"; year="2024"; suf="_" },
-    @{ ym="202408"; year="2024"; suf="_" },
-    @{ ym="202409"; year="2024"; suf="_" },
-    @{ ym="202410"; year="2024"; suf="_" },
-    @{ ym="202411"; year="2024"; suf="_" },
-    @{ ym="202412"; year="2024"; suf="_" },
-    # 2025 (令和7年) 1月〜12月
-    @{ ym="202501"; year="2025"; suf="_" },
-    @{ ym="202502"; year="2025"; suf="_" },
-    @{ ym="202503"; year="2025"; suf="_" },
-    @{ ym="202504"; year="2025"; suf="_" },
-    @{ ym="202505"; year="2025"; suf="_" },
-    @{ ym="202506"; year="2025"; suf="_" },
-    @{ ym="202507"; year="2025"; suf="_" },
-    @{ ym="202508"; year="2025"; suf="_" },
-    @{ ym="202509"; year="2025"; suf="_" },
-    @{ ym="202510"; year="2025"; suf="_" },
-    @{ ym="202511"; year="2025"; suf="_" },
-    @{ ym="202512"; year="2025"; suf="_" },
-    # 2026 (令和8年) 1月〜3月
-    @{ ym="202601"; year="2026"; suf="_" },
-    @{ ym="202602"; year="2026"; suf="_" },
-    @{ ym="202603"; year="2026"; suf="_" }
-)
+# CSVが提供されている月リストを動的生成 (令和6年4月〜当月)
+# 訂正版 (teisei) が出ている月のみ例外指定
+$teiseiMonths = @("202406")
+
+$schedule = @()
+$cur = [datetime]"2024-04-01"
+$end = (Get-Date).Date.AddDays(1 - (Get-Date).Day)  # 当月1日
+while ($cur -le $end) {
+    $ym   = $cur.ToString("yyyyMM")
+    $suf  = if ($teiseiMonths -contains $ym) { "teisei_" } else { "_" }
+    $year = $cur.ToString("yyyy")
+    $schedule += @{ ym=$ym; year=$year; suf=$suf }
+    $cur = $cur.AddMonths(1)
+}
 
 $ok = 0; $skip = 0; $fail = 0
 
